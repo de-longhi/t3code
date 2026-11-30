@@ -62,6 +62,9 @@ import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+// Fork: local builds skip the .deb, whose bundled fpm does not run on every host.
+const SKIP_DEB_PACKAGE = process.env.T3CODE_SKIP_DEB === "1";
+
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
 const DESKTOP_APP_ID = "com.t3tools.t3code";
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/u;
@@ -2967,8 +2970,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     const repoRoot = yield* RepoRoot;
     buildConfig.afterPack = path.join(repoRoot, "scripts/linux-after-pack.ts");
     buildConfig.linux = {
-      target:
-        target === "AppImage" && process.env.T3CODE_SKIP_DEB !== "1" ? [target, "deb"] : [target],
+      target: target === "AppImage" && !SKIP_DEB_PACKAGE ? [target, "deb"] : [target],
       executableName: "t3code",
       icon: "icons",
       category: "Development",

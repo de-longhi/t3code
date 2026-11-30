@@ -223,6 +223,9 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  groupFoldersIntoSections,
+  sidebarFolderNames,
+  sidebarSectionExpansionKey,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -287,6 +290,7 @@ import {
 } from "./sidebar/SidebarDraftBlock";
 import {
   SidebarProjectFolderHeader,
+  SidebarProjectSectionHeader,
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
@@ -494,6 +498,7 @@ function useSidebarThreads(input: {
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
+  const projectSectionRules = useClientSettings((settings) => settings.sidebarProjectSections);
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [settledTail, setSettledTail] = useState({
     scopeKey: projectScopeKey,
@@ -551,7 +556,7 @@ function useSidebarThreads(input: {
   const visibleWorkingThreads = workingShelfExpanded
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
-  const projectFolders =
+  const projectFolderList =
     folderGroups === null
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
@@ -578,6 +583,23 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
+  const projectSections =
+    projectFolderList === null
+      ? null
+      : groupFoldersIntoSections(projectFolderList, projectSectionRules, (folder) =>
+          sidebarFolderNames(folder.group),
+        ).map((section) => {
+          const key = sidebarSectionExpansionKey(section.name);
+          return {
+            ...section,
+            key,
+            collapsed: section.name !== null && !resolveProjectExpanded(projectExpandedById, [key]),
+          };
+        });
+  const projectFolders =
+    projectSections === null
+      ? null
+      : projectSections.flatMap((section) => (section.collapsed ? [] : section.folders));
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
@@ -624,6 +646,9 @@ function useSidebarThreads(input: {
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
     projectFolders,
+    projectSections,
+    toggleProjectSection: (key: string) =>
+      setProjectExpanded(key, !resolveProjectExpanded(projectExpandedById, [key])),
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
       setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
@@ -1382,6 +1407,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
+    projectSections,
+    toggleProjectSection,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
     renderedSettledThreads,
@@ -2019,7 +2046,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
-  const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
+  const hasProjectFolders = projectSections !== null && projectSections.length > 0;
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
@@ -3699,52 +3726,65 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
                       }
-                      if (projectFolders !== null && item.marker === "active-placeholder") {
-                        for (const folder of projectFolders) {
-                          const folderRow = sidebarFolderRowId(folder.group.projectKey);
-                          const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
-                          items.push(
-                            <SidebarProjectFolderHeader
-                              key={`project-folder:${folder.group.projectKey}`}
-                              group={folder.group}
-                              collapsed={folder.collapsed}
-                              hiddenThreads={folder.hiddenThreads}
-                              onToggle={toggleProjectFolder}
-                              onNewThread={startThreadInProjectFolder}
-                              onContextMenu={handleProjectFolderContextMenu}
-                            />,
-                          );
-                          for (const thread of folder.threads) {
-                            items.push(renderThreadRow(thread, "active", folderRow));
-                          }
-                          if (showMore || folder.canShowLess) {
+                      if (projectSections !== null && item.marker === "active-placeholder") {
+                        for (const section of projectSections) {
+                          if (section.name !== null || projectSections.length > 1) {
                             items.push(
-                              <li
-                                key={`project-folder-more:${folder.group.projectKey}`}
-                                className="list-none"
-                              >
-                                <button
-                                  type="button"
-                                  data-sidebar-row={`${folderRow}:more`}
-                                  data-sidebar-parent={folderRow}
-                                  onClick={() =>
-                                    toggleProjectFolderShowAll(folder.group.projectKey)
-                                  }
-                                  className={REVEAL_ROW_CLASS_NAME}
-                                >
-                                  <ChevronDownIcon
-                                    aria-hidden
-                                    className={cn("size-4 shrink-0", !showMore && "rotate-180")}
-                                  />
-                                  {showMore
-                                    ? gt(
-                                        "{count, plural, one {Show {count} more} other {Show {count} more}}",
-                                        { count: folder.hiddenThreads.length },
-                                      )
-                                    : gt("Show less")}
-                                </button>
-                              </li>,
+                              <SidebarProjectSectionHeader
+                                key={`project-section:${section.key}`}
+                                label={section.name ?? gt("Other", { $context: "sidebar section" })}
+                                collapsed={section.collapsed}
+                                onToggle={() => toggleProjectSection(section.key)}
+                              />,
                             );
+                          }
+                          if (section.collapsed) continue;
+                          for (const folder of section.folders) {
+                            const folderRow = sidebarFolderRowId(folder.group.projectKey);
+                            const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
+                            items.push(
+                              <SidebarProjectFolderHeader
+                                key={`project-folder:${folder.group.projectKey}`}
+                                group={folder.group}
+                                collapsed={folder.collapsed}
+                                hiddenThreads={folder.hiddenThreads}
+                                onToggle={toggleProjectFolder}
+                                onNewThread={startThreadInProjectFolder}
+                                onContextMenu={handleProjectFolderContextMenu}
+                              />,
+                            );
+                            for (const thread of folder.threads) {
+                              items.push(renderThreadRow(thread, "active", folderRow));
+                            }
+                            if (showMore || folder.canShowLess) {
+                              items.push(
+                                <li
+                                  key={`project-folder-more:${folder.group.projectKey}`}
+                                  className="list-none"
+                                >
+                                  <button
+                                    type="button"
+                                    data-sidebar-row={`${folderRow}:more`}
+                                    data-sidebar-parent={folderRow}
+                                    onClick={() =>
+                                      toggleProjectFolderShowAll(folder.group.projectKey)
+                                    }
+                                    className={REVEAL_ROW_CLASS_NAME}
+                                  >
+                                    <ChevronDownIcon
+                                      aria-hidden
+                                      className={cn("size-4 shrink-0", !showMore && "rotate-180")}
+                                    />
+                                    {showMore
+                                      ? gt(
+                                          "{count, plural, one {Show {count} more} other {Show {count} more}}",
+                                          { count: folder.hiddenThreads.length },
+                                        )
+                                      : gt("Show less")}
+                                  </button>
+                                </li>,
+                              );
+                            }
                           }
                         }
                         continue;

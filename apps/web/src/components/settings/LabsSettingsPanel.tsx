@@ -15,6 +15,8 @@ import { Button } from "../ui/button";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { Textarea } from "../ui/textarea";
+import { formatSidebarProjectSections, parseSidebarProjectSections } from "../Sidebar.logic";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { ScopedSwitch } from "./ScopedSwitch";
 import {
@@ -76,6 +78,7 @@ function BoringSidebarRow() {
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
+          <SidebarProjectSectionsRow />
         </div>
       ) : null}
     </SettingsRow>
@@ -105,6 +108,40 @@ function BoringSidebarMultilineRow() {
         />
       }
     />
+  );
+}
+
+function SidebarProjectSectionsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  const saved = formatSidebarProjectSections(settings.sidebarProjectSections);
+  return (
+    <SettingsRow
+      {...searchableSetting("sidebar-project-sections")}
+      devicePreference
+      className="px-0 py-2 sm:px-0"
+      description={gt(
+        "Group project folders under headings, one group per line as Name: pattern, pattern. A pattern matches a project's name or folder, and * matches anything. Projects that match nothing go under Other.",
+      )}
+    >
+      <Textarea
+        key={saved}
+        className="mt-2"
+        size="sm"
+        rows={5}
+        defaultValue={saved}
+        placeholder={gt("Internal: atab*, *-internal")}
+        aria-label={gt("Sidebar groups")}
+        onBlur={(event) => {
+          const next = parseSidebarProjectSections(event.currentTarget.value);
+          if (formatSidebarProjectSections(next) !== saved) {
+            updateSettings({ sidebarProjectSections: next });
+          }
+        }}
+      />
+    </SettingsRow>
   );
 }
 

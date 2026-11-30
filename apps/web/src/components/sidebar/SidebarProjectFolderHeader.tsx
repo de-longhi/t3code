@@ -152,3 +152,27 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     </li>
   );
 });
+
+/** A named section above its project folders, from Settings → Labs → Sidebar groups. */
+export const SidebarProjectSectionHeader = memo(function SidebarProjectSectionHeader(props: {
+  label: string;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <li data-testid="sidebar-project-section" className="mt-4 list-none first:mt-0">
+      <button
+        type="button"
+        aria-expanded={!props.collapsed}
+        onClick={props.onToggle}
+        className="flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-2xs font-semibold tracking-wide text-sidebar-muted-foreground uppercase outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span className="min-w-0 flex-1 truncate">{props.label}</span>
+        <ChevronDownIcon
+          aria-hidden
+          className={cn("size-3 shrink-0 transition-transform", props.collapsed && "-rotate-90")}
+        />
+      </button>
+    </li>
+  );
+});

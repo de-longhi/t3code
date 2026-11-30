@@ -1540,3 +1540,84 @@ export function sortScopedProjectsForSidebar<
       left.id.localeCompare(right.id),
   );
 }
+
+export interface SidebarProjectSectionRule {
+  readonly name: string;
+  readonly patterns: readonly string[];
+}
+
+/** Case-insensitive match where `*` stands for any run of characters. */
+export function sidebarSectionPatternMatches(pattern: string, value: string): boolean {
+  const trimmed = pattern.trim();
+  if (!trimmed) return false;
+  const source = trimmed
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
+  return new RegExp(`^${source}$`, "i").test(value.trim());
+}
+
+/**
+ * Orders folders into the user's named sections; the first rule a folder matches wins and
+ * unmatched folders land in a trailing `null` section. Without rules there is one `null` section.
+ */
+export function groupFoldersIntoSections<T>(
+  folders: readonly T[],
+  rules: readonly SidebarProjectSectionRule[],
+  folderNames: (folder: T) => readonly string[],
+): Array<{ name: string | null; folders: T[] }> {
+  const usable = rules.filter((rule) => rule.name.trim() && rule.patterns.length > 0);
+  const sections = usable.map((rule) => ({ name: rule.name.trim(), folders: [] as T[] }));
+  const rest: T[] = [];
+  for (const folder of folders) {
+    const names = folderNames(folder);
+    const index = usable.findIndex((rule) =>
+      rule.patterns.some((pattern) =>
+        names.some((name) => sidebarSectionPatternMatches(pattern, name)),
+      ),
+    );
+    if (index === -1) rest.push(folder);
+    else sections[index]!.folders.push(folder);
+  }
+  const filled: Array<{ name: string | null; folders: T[] }> = sections.filter(
+    (section) => section.folders.length > 0,
+  );
+  if (rest.length > 0) filled.push({ name: null, folders: rest });
+  return filled;
+}
+
+/** One rule per line: `Name: pattern, pattern`. */
+export function parseSidebarProjectSections(text: string): SidebarProjectSectionRule[] {
+  return text.split("\n").flatMap((line) => {
+    const colon = line.indexOf(":");
+    if (colon === -1) return [];
+    const name = line.slice(0, colon).trim();
+    const patterns = line
+      .slice(colon + 1)
+      .split(",")
+      .map((pattern) => pattern.trim())
+      .filter(Boolean);
+    return name && patterns.length > 0 ? [{ name, patterns }] : [];
+  });
+}
+
+export function formatSidebarProjectSections(rules: readonly SidebarProjectSectionRule[]): string {
+  return rules.map((rule) => `${rule.name}: ${rule.patterns.join(", ")}`).join("\n");
+}
+
+/** Names a section pattern is tested against: the folder title and each checkout's directory. */
+export function sidebarFolderNames(group: {
+  readonly displayName: string;
+  readonly memberProjects: ReadonlyArray<{ readonly workspaceRoot: string }>;
+}): string[] {
+  return [
+    group.displayName,
+    ...group.memberProjects.map(
+      (member) => member.workspaceRoot.split(/[\\/]/).findLast(Boolean) ?? member.workspaceRoot,
+    ),
+  ];
+}
+
+export function sidebarSectionExpansionKey(name: string | null): string {
+  return `sidebar-section:${name ?? ""}`;
+}
