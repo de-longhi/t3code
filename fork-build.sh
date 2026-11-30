@@ -8,5 +8,7 @@ export T3CODE_SKIP_DEB=1
 vp i
 vp run dist:desktop:linux
 version="$(node -p 'require("./apps/desktop/package.json").version')"
-cp "release/T3-Code-${version}-x86_64.AppImage" "$HOME/Applications/t3code-fork.AppImage"
+# Rename into place so a running copy keeps its old file.
+cp "release/T3-Code-${version}-x86_64.AppImage" "$HOME/Applications/.t3code-fork.AppImage.new"
+mv -f "$HOME/Applications/.t3code-fork.AppImage.new" "$HOME/Applications/t3code-fork.AppImage"
 echo "Installed T3 Code fork ${version}. Restart it to pick up the new build."
