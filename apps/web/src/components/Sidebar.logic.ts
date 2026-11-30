@@ -1566,16 +1566,11 @@ export function groupFoldersIntoSections<T>(
   rules: readonly SidebarProjectSectionRule[],
   folderNames: (folder: T) => readonly string[],
 ): Array<{ name: string | null; folders: T[] }> {
-  const usable = rules.filter((rule) => rule.name.trim() && rule.patterns.length > 0);
+  const usable = usableSectionRules(rules);
   const sections = usable.map((rule) => ({ name: rule.name.trim(), folders: [] as T[] }));
   const rest: T[] = [];
   for (const folder of folders) {
-    const names = folderNames(folder);
-    const index = usable.findIndex((rule) =>
-      rule.patterns.some((pattern) =>
-        names.some((name) => sidebarSectionPatternMatches(pattern, name)),
-      ),
-    );
+    const index = sidebarSectionIndexForNames(usable, folderNames(folder));
     if (index === -1) rest.push(folder);
     else sections[index]!.folders.push(folder);
   }
@@ -1584,6 +1579,93 @@ export function groupFoldersIntoSections<T>(
   );
   if (rest.length > 0) filled.push({ name: null, folders: rest });
   return filled;
+}
+
+const isExclusion = (pattern: string) => pattern.trim().startsWith("!");
+const sameName = (left: string, right: string) =>
+  left.trim().localeCompare(right.trim(), undefined, { sensitivity: "accent" }) === 0;
+
+/**
+ * The rule a folder belongs to: an exact name (no `*`) in any rule wins over a wildcard, and
+ * `!name` keeps a folder out of that rule's wildcards. Returns -1 for none.
+ */
+export function sidebarSectionIndexForNames(
+  rules: readonly SidebarProjectSectionRule[],
+  names: readonly string[],
+): number {
+  const exact = rules.findIndex((rule) =>
+    rule.patterns.some(
+      (pattern) =>
+        !isExclusion(pattern) &&
+        !pattern.includes("*") &&
+        names.some((name) => sameName(pattern, name)),
+    ),
+  );
+  if (exact !== -1) return exact;
+  return rules.findIndex(
+    (rule) =>
+      !rule.patterns.some(
+        (pattern) =>
+          isExclusion(pattern) && names.some((name) => sameName(pattern.trim().slice(1), name)),
+      ) &&
+      rule.patterns.some(
+        (pattern) =>
+          !isExclusion(pattern) &&
+          names.some((name) => sidebarSectionPatternMatches(pattern, name)),
+      ),
+  );
+}
+
+function usableSectionRules(rules: readonly SidebarProjectSectionRule[]) {
+  return rules.filter((rule) => rule.name.trim() && rule.patterns.length > 0);
+}
+
+/** Files a folder under `target` (or under no group) by its exact name, replacing earlier picks. */
+export function moveFolderToSection(
+  rules: readonly SidebarProjectSectionRule[],
+  folderName: string,
+  names: readonly string[],
+  target: string | null,
+): SidebarProjectSectionRule[] {
+  const pinned = (pattern: string) =>
+    names.some((name) => sameName(pattern, name) || sameName(pattern, `!${name}`));
+  let next = rules.map((rule) => ({
+    name: rule.name,
+    patterns: rule.patterns.filter((pattern) => !pinned(pattern)),
+  }));
+  if (target === null) {
+    const stillMatched = sidebarSectionIndexForNames(usableSectionRules(next), names);
+    if (stillMatched !== -1) {
+      const ruleName = usableSectionRules(next)[stillMatched]!.name;
+      next = next.map((rule) =>
+        rule.name === ruleName ? { ...rule, patterns: [...rule.patterns, `!${folderName}`] } : rule,
+      );
+    }
+  } else if (next.some((rule) => sameName(rule.name, target))) {
+    next = next.map((rule) =>
+      sameName(rule.name, target) ? { ...rule, patterns: [...rule.patterns, folderName] } : rule,
+    );
+  } else {
+    next.push({ name: target.trim(), patterns: [folderName] });
+  }
+  return next.filter((rule) => rule.patterns.length > 0);
+}
+
+export function renameSidebarSection(
+  rules: readonly SidebarProjectSectionRule[],
+  from: string,
+  to: string,
+): SidebarProjectSectionRule[] {
+  const name = to.trim();
+  if (!name) return [...rules];
+  return rules.map((rule) => (rule.name === from ? { ...rule, name } : rule));
+}
+
+export function removeSidebarSection(
+  rules: readonly SidebarProjectSectionRule[],
+  name: string,
+): SidebarProjectSectionRule[] {
+  return rules.filter((rule) => rule.name !== name);
 }
 
 /** One rule per line: `Name: pattern, pattern`. */
@@ -1620,4 +1702,74 @@ export function sidebarFolderNames(group: {
 
 export function sidebarSectionExpansionKey(name: string | null): string {
   return `sidebar-section:${name ?? ""}`;
+}
+
+/**
+ * Tests a section pattern against a thread title as whole words: `arbor` or `*arbor*` finds
+ * "Set up Arbor practice", and `mp*` finds "MP Group" but not "compare".
+ */
+export function sidebarSectionTitleMatches(pattern: string, title: string): boolean {
+  const trimmed = pattern.trim();
+  const core = trimmed.replace(/^\*+|\*+$/g, "");
+  if (!core) return false;
+  const source = core
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
+  const isPrefix = trimmed.endsWith("*") && !trimmed.startsWith("*");
+  const wordEnd = isPrefix ? "" : "(?![\\p{L}\\p{N}])";
+  return new RegExp(`(?<![\\p{L}\\p{N}])${source}${wordEnd}`, "iu").test(title);
+}
+
+/**
+ * Places each folder in the first section its project matches. A folder whose project matches
+ * none is split by thread title, so a chat about Arbor in a catch-all project still lands
+ * under Arbor; whatever matches nothing stays in the trailing `null` section.
+ */
+export function assignSidebarSections<F, T>(
+  folders: readonly F[],
+  rules: readonly SidebarProjectSectionRule[],
+  options: {
+    readonly folderNames: (folder: F) => readonly string[];
+    readonly threads: (folder: F) => readonly T[];
+    readonly threadTitle: (thread: T) => string;
+    readonly withThreads: (folder: F, threads: T[], section: string | null) => F;
+  },
+): Array<{ name: string | null; folders: F[] }> {
+  const usable = usableSectionRules(rules);
+  const sections = usable.map((rule) => ({ name: rule.name.trim(), folders: [] as F[] }));
+  const rest: F[] = [];
+  for (const folder of folders) {
+    const index = sidebarSectionIndexForNames(usable, options.folderNames(folder));
+    if (index !== -1) {
+      sections[index]!.folders.push(folder);
+      continue;
+    }
+    const threads = options.threads(folder);
+    const bySection = new Map<number, T[]>();
+    const unmatched: T[] = [];
+    for (const thread of threads) {
+      const title = options.threadTitle(thread);
+      const match = usable.findIndex((rule) =>
+        rule.patterns.some(
+          (pattern) => !isExclusion(pattern) && sidebarSectionTitleMatches(pattern, title),
+        ),
+      );
+      if (match === -1) unmatched.push(thread);
+      else bySection.set(match, [...(bySection.get(match) ?? []), thread]);
+    }
+    if (bySection.size === 0) {
+      rest.push(folder);
+      continue;
+    }
+    for (const [match, matched] of bySection) {
+      sections[match]!.folders.push(options.withThreads(folder, matched, sections[match]!.name));
+    }
+    if (unmatched.length > 0) rest.push(options.withThreads(folder, unmatched, null));
+  }
+  const filled: Array<{ name: string | null; folders: F[] }> = sections.filter(
+    (section) => section.folders.length > 0,
+  );
+  if (rest.length > 0) filled.push({ name: null, folders: rest });
+  return filled;
 }

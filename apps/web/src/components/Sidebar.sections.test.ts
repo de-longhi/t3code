@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  assignSidebarSections,
+  moveFolderToSection,
+  removeSidebarSection,
+  renameSidebarSection,
+  sidebarSectionIndexForNames,
+  sidebarSectionTitleMatches,
   formatSidebarProjectSections,
   groupFoldersIntoSections,
   parseSidebarProjectSections,
@@ -46,5 +52,102 @@ describe("sidebar project sections", () => {
         memberProjects: [{ workspaceRoot: "/home/me/Atab/wt-goalpha-go/" }],
       }),
     ).toEqual(["GoAlpha", "wt-goalpha-go"]);
+  });
+});
+
+describe("sidebar section membership", () => {
+  it("names the section a lone folder falls in, or none", () => {
+    const rules = parseSidebarProjectSections("Arbor: *arbor*");
+    const sectionOf = (workspaceRoot: string) =>
+      groupFoldersIntoSections(
+        [{ displayName: "x", memberProjects: [{ workspaceRoot }] }],
+        rules,
+        sidebarFolderNames,
+      )[0]?.name;
+    expect(sectionOf("/ssd/Atab/Consulting-Arbor")).toBe("Arbor");
+    expect(sectionOf("/ssd/Atab/HadedaHealth")).toBeNull();
+  });
+});
+
+describe("sidebar sections by thread title", () => {
+  it("matches title words, not fragments", () => {
+    expect(sidebarSectionTitleMatches("*arbor*", "Set up Arbor practice build")).toBe(true);
+    expect(sidebarSectionTitleMatches("*goalpha*", "Onboard GoAlpha project")).toBe(true);
+    expect(sidebarSectionTitleMatches("mp*", "Build MP Group business system")).toBe(true);
+    expect(sidebarSectionTitleMatches("mp*", "Compare quotes")).toBe(false);
+    expect(sidebarSectionTitleMatches("*ym*", "Fix rhythm of emails")).toBe(false);
+    expect(sidebarSectionTitleMatches("*ym*", "YM stock sync")).toBe(true);
+  });
+
+  it("splits a catch-all project's chats across sections and keeps the rest", () => {
+    const rules = parseSidebarProjectSections(
+      "Arbor: *arbor*\nMP: mp*\nProducts: *goalpha*\nInternal: atab-*",
+    );
+    const atab = {
+      name: "Atab",
+      threads: [
+        "Set up Arbor practice build",
+        "Build MP Group business system",
+        "Onboard GoAlpha project",
+        "Plan the week",
+      ],
+    };
+    const inventory = { name: "Consulting-Arbor-Inventory", threads: ["Fix stock bug about MP"] };
+    const sections = assignSidebarSections([atab, inventory], rules, {
+      folderNames: (folder) => [folder.name],
+      threads: (folder) => folder.threads,
+      threadTitle: (title) => title,
+      withThreads: (folder, threads, section) => ({
+        name: section ? `${folder.name}#${section}` : folder.name,
+        threads,
+      }),
+    });
+    expect(sections).toEqual([
+      {
+        name: "Arbor",
+        folders: [{ name: "Atab#Arbor", threads: ["Set up Arbor practice build"] }, inventory],
+      },
+      { name: "MP", folders: [{ name: "Atab#MP", threads: ["Build MP Group business system"] }] },
+      {
+        name: "Products",
+        folders: [{ name: "Atab#Products", threads: ["Onboard GoAlpha project"] }],
+      },
+      { name: null, folders: [{ name: "Atab", threads: ["Plan the week"] }] },
+    ]);
+  });
+});
+
+describe("editing sidebar groups", () => {
+  const rules = parseSidebarProjectSections("Arbor: *arbor*\nYourmart: *yourmart*");
+  const names = ["Arbor Inventory", "Consulting-Arbor-Inventory"];
+
+  it("moves a wildcard-matched folder by its exact name, which beats the wildcard", () => {
+    const moved = moveFolderToSection(rules, "Consulting-Arbor-Inventory", names, "Yourmart");
+    expect(formatSidebarProjectSections(moved)).toBe(
+      "Arbor: *arbor*\nYourmart: *yourmart*, Consulting-Arbor-Inventory",
+    );
+    expect(sidebarSectionIndexForNames(moved, names)).toBe(1);
+  });
+
+  it("creates a new group and takes the folder out of its old pick", () => {
+    const first = moveFolderToSection(rules, "Consulting-Arbor-Inventory", names, "Yourmart");
+    const moved = moveFolderToSection(first, "Consulting-Arbor-Inventory", names, "Clients");
+    expect(formatSidebarProjectSections(moved)).toBe(
+      "Arbor: *arbor*\nYourmart: *yourmart*\nClients: Consulting-Arbor-Inventory",
+    );
+  });
+
+  it("ungroups a wildcard match with an exclusion", () => {
+    const moved = moveFolderToSection(rules, "Consulting-Arbor-Inventory", names, null);
+    expect(formatSidebarProjectSections(moved)).toBe(
+      "Arbor: *arbor*, !Consulting-Arbor-Inventory\nYourmart: *yourmart*",
+    );
+    expect(sidebarSectionIndexForNames(moved, names)).toBe(-1);
+    expect(sidebarSectionIndexForNames(moved, ["Consulting-Arbor"])).toBe(0);
+  });
+
+  it("renames and removes groups", () => {
+    expect(renameSidebarSection(rules, "Arbor", " Arbor Systems ")[0]?.name).toBe("Arbor Systems");
+    expect(removeSidebarSection(rules, "Arbor").map((rule) => rule.name)).toEqual(["Yourmart"]);
   });
 });

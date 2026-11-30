@@ -41,6 +41,8 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  /** Differs from the project key when the folder is split across sidebar groups. */
+  rowKey?: string;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
@@ -54,7 +56,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const gt = useGT();
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
-  const rowId = sidebarFolderRowId(group.projectKey);
+  const rowId = sidebarFolderRowId(props.rowKey ?? group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const hasHiddenThreads = hiddenThreads.length > 0;
   const dot = hasHiddenThreads
@@ -158,6 +160,9 @@ export const SidebarProjectSectionHeader = memo(function SidebarProjectSectionHe
   label: string;
   collapsed: boolean;
   onToggle: () => void;
+  onContextMenu?:
+    | ((position: { x: number; y: number }, source: ContextMenuSource) => void)
+    | undefined;
 }) {
   return (
     <li data-testid="sidebar-project-section" className="mt-4 list-none first:mt-0">
@@ -165,6 +170,11 @@ export const SidebarProjectSectionHeader = memo(function SidebarProjectSectionHe
         type="button"
         aria-expanded={!props.collapsed}
         onClick={props.onToggle}
+        onContextMenu={(event) => {
+          if (!props.onContextMenu) return;
+          event.preventDefault();
+          props.onContextMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
+        }}
         className="flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-2xs font-semibold tracking-wide text-sidebar-muted-foreground uppercase outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="min-w-0 flex-1 truncate">{props.label}</span>
