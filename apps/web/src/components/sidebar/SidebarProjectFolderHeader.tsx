@@ -163,9 +163,14 @@ export const SidebarProjectSectionHeader = memo(function SidebarProjectSectionHe
   onContextMenu?:
     | ((position: { x: number; y: number }, source: ContextMenuSource) => void)
     | undefined;
+  onNewThread?: (() => void) | undefined;
 }) {
+  const gt = useGT();
   return (
-    <li data-testid="sidebar-project-section" className="mt-4 list-none first:mt-0">
+    <li
+      data-testid="sidebar-project-section"
+      className="group/project-section relative mt-4 list-none first:mt-0"
+    >
       <button
         type="button"
         aria-expanded={!props.collapsed}
@@ -183,6 +188,23 @@ export const SidebarProjectSectionHeader = memo(function SidebarProjectSectionHe
           className={cn("size-3 shrink-0 transition-transform", props.collapsed && "-rotate-90")}
         />
       </button>
+      {props.onNewThread ? (
+        <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-section:opacity-100 pointer-coarse:opacity-100">
+          <SharedTooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt("New thread in {group}", { group: props.label })}
+                onClick={props.onNewThread}
+              />
+            }
+            label={gt("New thread in {group}", { group: props.label })}
+          >
+            <SquarePenIcon aria-hidden />
+          </SharedTooltipTrigger>
+        </span>
+      ) : null}
     </li>
   );
 });

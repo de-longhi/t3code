@@ -88,6 +88,10 @@ export const DEFAULT_SIDEBAR_PROJECT_SORT_ORDER: SidebarProjectSortOrder = "upda
 export const SidebarProjectSection = Schema.Struct({
   name: Schema.String,
   patterns: Schema.Array(Schema.String),
+  /** Notes put at the top of a chat started from the group. */
+  context: Schema.optionalKey(Schema.String),
+  /** Workspace root of the project a chat started from the group opens in. */
+  home: Schema.optionalKey(Schema.String),
 });
 export type SidebarProjectSection = typeof SidebarProjectSection.Type;
 

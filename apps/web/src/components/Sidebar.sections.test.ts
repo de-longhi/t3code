@@ -2,6 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   assignSidebarSections,
+  carrySidebarSectionExtras,
+  sidebarSectionChatPrompt,
+  updateSidebarSection,
   moveFolderToSection,
   removeSidebarSection,
   renameSidebarSection,
@@ -149,5 +152,35 @@ describe("editing sidebar groups", () => {
   it("renames and removes groups", () => {
     expect(renameSidebarSection(rules, "Arbor", " Arbor Systems ")[0]?.name).toBe("Arbor Systems");
     expect(removeSidebarSection(rules, "Arbor").map((rule) => rule.name)).toEqual(["Yourmart"]);
+  });
+});
+
+describe("group context", () => {
+  const rules = [
+    { name: "Arbor", patterns: ["*arbor*"], context: "Client: Arbor Systems", home: "/a" },
+  ];
+
+  it("keeps notes and home when patterns are retyped", () => {
+    const next = carrySidebarSectionExtras(parseSidebarProjectSections("Arbor: arbor-*"), rules);
+    expect(next).toEqual([
+      { name: "Arbor", patterns: ["arbor-*"], context: "Client: Arbor Systems", home: "/a" },
+    ]);
+  });
+
+  it("clears empty notes and opens chats with the rest", () => {
+    expect(updateSidebarSection(rules, "Arbor", { context: "  " })[0]).toEqual({
+      name: "Arbor",
+      patterns: ["*arbor*"],
+      home: "/a",
+    });
+    expect(sidebarSectionChatPrompt(rules[0]!)).toBe(
+      "Context for Arbor:\nClient: Arbor Systems\n\n",
+    );
+    expect(sidebarSectionChatPrompt({ name: "X", patterns: ["x"] })).toBeUndefined();
+  });
+
+  it("keeps notes when a folder moves groups", () => {
+    const moved = moveFolderToSection(rules, "Consulting-Arbor", ["Consulting-Arbor"], "Other");
+    expect(moved[0]?.context).toBe("Client: Arbor Systems");
   });
 });

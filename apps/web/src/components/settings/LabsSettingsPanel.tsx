@@ -16,7 +16,11 @@ import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-fi
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
-import { formatSidebarProjectSections, parseSidebarProjectSections } from "../Sidebar.logic";
+import {
+  carrySidebarSectionExtras,
+  formatSidebarProjectSections,
+  parseSidebarProjectSections,
+} from "../Sidebar.logic";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { ScopedSwitch } from "./ScopedSwitch";
 import {
@@ -135,7 +139,10 @@ function SidebarProjectSectionsRow() {
         placeholder={gt("Internal: atab*, *-internal")}
         aria-label={gt("Sidebar groups")}
         onBlur={(event) => {
-          const next = parseSidebarProjectSections(event.currentTarget.value);
+          const next = carrySidebarSectionExtras(
+            parseSidebarProjectSections(event.currentTarget.value),
+            settings.sidebarProjectSections,
+          );
           if (formatSidebarProjectSections(next) !== saved) {
             updateSettings({ sidebarProjectSections: next });
           }

@@ -228,7 +228,9 @@ import {
   moveFolderToSection,
   removeSidebarSection,
   renameSidebarSection,
+  sidebarSectionChatPrompt,
   sidebarSectionIndexForNames,
+  updateSidebarSection,
   type SidebarProjectSectionRule,
   sidebarFolderNames,
   sidebarSectionExpansionKey,
@@ -1474,15 +1476,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       })();
     },
   );
+  const sectionHomeGroup = (
+    rule: SidebarProjectSectionRule | undefined,
+    groups: readonly SidebarProjectSnapshot[],
+  ) =>
+    (rule?.home
+      ? [...groups, ...projectGroups].find((group) =>
+          group.memberProjects.some((member) => member.workspaceRoot === rule.home),
+        )
+      : undefined) ?? groups[0];
+  const startThreadInSection = useStableCallback(
+    (name: string, groups: readonly SidebarProjectSnapshot[]) => {
+      const rule = sidebarSectionRules.find((candidate) => candidate.name === name);
+      const group = sectionHomeGroup(rule, groups);
+      if (!group) return;
+      if (isMobile) setOpenMobile(false);
+      const prompt = rule ? sidebarSectionChatPrompt(rule) : undefined;
+      void handleNewThread(
+        scopeProjectRef(group.environmentId, group.id),
+        prompt ? { prompt } : undefined,
+      );
+    },
+  );
   const handleProjectSectionContextMenu = useStableCallback(
-    (name: string, position: { x: number; y: number }, source: ContextMenuSource) => {
+    (
+      name: string,
+      groups: readonly SidebarProjectSnapshot[],
+      position: { x: number; y: number },
+      source: ContextMenuSource,
+    ) => {
       const api = readLocalApi();
       if (!api) return;
+      const rule = sidebarSectionRules.find((candidate) => candidate.name === name);
+      const home = sectionHomeGroup(rule, groups);
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
-              { id: "rename-group", label: gt("Rename group…") },
+              { id: "new-thread", label: gt("New thread") },
+              { id: "edit-context", label: gt("Edit group context…") },
+              {
+                id: "home",
+                label: gt("Start new chats in"),
+                children: groups.map((group) => ({
+                  id: `home:${group.workspaceRoot}`,
+                  label: group.displayName,
+                  checked: group === home,
+                })),
+              },
+              { id: "rename-group", label: gt("Rename group…"), separatorBefore: true },
               { id: "edit-groups", label: gt("Edit groups…"), icon: "settings" },
               { id: "remove-group", label: gt("Remove group"), destructive: true },
             ],
@@ -1491,7 +1533,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure") return;
+        if (clicked.value?.startsWith("home:")) {
+          saveSectionRules(
+            updateSidebarSection(sidebarSectionRules, name, {
+              home: clicked.value.slice("home:".length),
+            }),
+          );
+          return;
+        }
         switch (clicked.value) {
+          case "new-thread":
+            startThreadInSection(name, groups);
+            return;
+          case "edit-context":
+            setNameDialog({
+              title: gt("{group} context", { group: name }),
+              label: gt("Group context"),
+              description: gt(
+                "Notes about this client or operation. New chats started from the group begin with them.",
+              ),
+              multiline: true,
+              initialValue: rule?.context ?? "",
+              onSubmit: (context) =>
+                saveSectionRules(updateSidebarSection(sidebarSectionRules, name, { context })),
+            });
+            return;
           case "rename-group":
             setNameDialog({
               title: gt("Rename group"),
@@ -3870,8 +3936,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     : (position, source) =>
                                         handleProjectSectionContextMenu(
                                           section.name!,
+                                          section.folders.map((folder) => folder.group),
                                           position,
                                           source,
+                                        )
+                                }
+                                onNewThread={
+                                  section.name === null
+                                    ? undefined
+                                    : () =>
+                                        startThreadInSection(
+                                          section.name!,
+                                          section.folders.map((folder) => folder.group),
                                         )
                                 }
                               />,

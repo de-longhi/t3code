@@ -1544,6 +1544,8 @@ export function sortScopedProjectsForSidebar<
 export interface SidebarProjectSectionRule {
   readonly name: string;
   readonly patterns: readonly string[];
+  readonly context?: string;
+  readonly home?: string;
 }
 
 /** Case-insensitive match where `*` stands for any run of characters. */
@@ -1629,8 +1631,8 @@ export function moveFolderToSection(
 ): SidebarProjectSectionRule[] {
   const pinned = (pattern: string) =>
     names.some((name) => sameName(pattern, name) || sameName(pattern, `!${name}`));
-  let next = rules.map((rule) => ({
-    name: rule.name,
+  let next: SidebarProjectSectionRule[] = rules.map((rule) => ({
+    ...rule,
     patterns: rule.patterns.filter((pattern) => !pinned(pattern)),
   }));
   if (target === null) {
@@ -1666,6 +1668,44 @@ export function removeSidebarSection(
   name: string,
 ): SidebarProjectSectionRule[] {
   return rules.filter((rule) => rule.name !== name);
+}
+
+/** Keeps each group's notes and home project when its patterns are retyped in settings. */
+export function carrySidebarSectionExtras(
+  next: readonly SidebarProjectSectionRule[],
+  previous: readonly SidebarProjectSectionRule[],
+): SidebarProjectSectionRule[] {
+  return next.map((rule) => {
+    const before = previous.find((candidate) => sameName(candidate.name, rule.name));
+    return {
+      ...rule,
+      ...(before?.context ? { context: before.context } : {}),
+      ...(before?.home ? { home: before.home } : {}),
+    };
+  });
+}
+
+export function updateSidebarSection(
+  rules: readonly SidebarProjectSectionRule[],
+  name: string,
+  patch: { readonly context?: string; readonly home?: string },
+): SidebarProjectSectionRule[] {
+  return rules.map((rule) => {
+    if (rule.name !== name) return rule;
+    const { context, home, ...rest } = { ...rule, ...patch };
+    return {
+      ...rest,
+      ...(context?.trim() ? { context: context.trim() } : {}),
+      ...(home ? { home } : {}),
+    };
+  });
+}
+
+/** The composer text a chat started from a group opens with. */
+export function sidebarSectionChatPrompt(rule: SidebarProjectSectionRule): string | undefined {
+  const context = rule.context?.trim();
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- text sent to the agent, not shown UI copy
+  return context ? `Context for ${rule.name}:\n${context}\n\n` : undefined;
 }
 
 /** One rule per line: `Name: pattern, pattern`. */
