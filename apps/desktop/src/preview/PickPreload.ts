@@ -908,6 +908,8 @@ function startAnnotation(
   }
   let tool: AnnotationTool = isPdf ? "marquee" : "select";
   let dragStart: PreviewAnnotationPoint | null = null;
+  // Holding Space hands the pointer back to the page so its own controls stay usable.
+  let pagePassThrough = false;
   let activeStroke: {
     target: PreviewAnnotationStrokeTarget;
     geometry: StrokeGeometry;
@@ -1501,7 +1503,24 @@ function startAnnotation(
     hoverOutline.style.display = "none";
   };
 
+  const setPagePassThrough = (active: boolean): void => {
+    if (pagePassThrough === active) return;
+    pagePassThrough = active;
+    if (active) {
+      clearHoverOutline();
+      document.documentElement.removeAttribute("data-t3code-annotation-tool");
+      if (inputLayer) inputLayer.style.pointerEvents = "none";
+    } else {
+      document.documentElement.setAttribute("data-t3code-annotation-tool", tool);
+      if (inputLayer) inputLayer.style.pointerEvents = "";
+    }
+  };
+  const isTypingTarget = (): boolean =>
+    shadowRoot.activeElement?.matches("input, textarea, select") === true ||
+    document.activeElement?.matches("input, textarea, select, [contenteditable]") === true;
+
   const onPointerMove = (event: PointerEvent): void => {
+    if (pagePassThrough) return;
     if (isAnnotationNode(event.target as Element)) {
       clearHoverOutline();
       return;
@@ -1537,7 +1556,7 @@ function startAnnotation(
   };
 
   const onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || isAnnotationNode(event.target as Element)) return;
+    if (pagePassThrough || event.button !== 0 || isAnnotationNode(event.target as Element)) return;
     event.preventDefault();
     event.stopPropagation();
     if (tool === "select") {
@@ -1606,7 +1625,7 @@ function startAnnotation(
   };
 
   const onClick = (event: MouseEvent): void => {
-    if (isAnnotationNode(event.target as Element)) return;
+    if (pagePassThrough || isAnnotationNode(event.target as Element)) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -1658,6 +1677,7 @@ function startAnnotation(
     if (editor.style.display !== "none") sendVoice("focus");
   };
   const onWindowBlur = (): void => {
+    setPagePassThrough(false);
     sendVoice("blur");
     clearHoverOutline();
   };
@@ -1715,6 +1735,11 @@ function startAnnotation(
   const onCancel = (): void => teardown(false);
   const onCaptured = (): void => teardown(false);
   const onVoiceKeyUp = (event: KeyboardEvent): void => {
+    if (event.code === "Space" && pagePassThrough) {
+      event.preventDefault();
+      setPagePassThrough(false);
+      return;
+    }
     if (!event.isTrusted || (event.code || event.key) !== voiceKeyCode) return;
     voiceKeyCode = null;
     event.preventDefault();
@@ -1746,7 +1771,14 @@ function startAnnotation(
       teardown(true);
       return;
     }
-    if (shadowRoot.activeElement?.matches("input, textarea, select")) return;
+    if (isTypingTarget()) return;
+    if (event.code === "Space" && event.isTrusted && dragStart === null) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPagePassThrough(true);
+      return;
+    }
+    if (pagePassThrough) return;
     if (event.key === "v") tool = "select";
     else if (event.key === "r") tool = "marquee";
     else if (event.key === "d") tool = "draw";

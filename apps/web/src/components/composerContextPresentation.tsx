@@ -63,6 +63,7 @@ import {
   UnresolvedChip,
 } from "./contextChipParts";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { Textarea } from "./ui/textarea";
 
 export interface ComposerImageContextAttachment extends Omit<ComposerImageAttachment, "file"> {
   readonly file: File | null;
@@ -464,8 +465,17 @@ function ComposerPreviewAnnotationDetails({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const summary = previewAnnotationTooltip(annotation, m);
+  const { updatePreviewAnnotationComment } = use(ComposerContextActionsContext);
+  const summary = previewAnnotationTooltip(
+    updatePreviewAnnotationComment ? { ...annotation, comment: "" } : annotation,
+    m,
+  );
   const screenshotUrl = annotation.screenshot?.dataUrl || screenshot?.previewUrl;
+  const saveComment = (value: string) => {
+    if (value.trim() !== annotation.comment.trim()) {
+      updatePreviewAnnotationComment?.(annotation.id, value.trim());
+    }
+  };
   return (
     <div className="overflow-hidden rounded-lg border border-border/70 bg-background/70">
       {screenshotUrl ? (
@@ -479,6 +489,25 @@ function ComposerPreviewAnnotationDetails({
           <T>Screenshot unavailable</T>
         </div>
       )}
+      {updatePreviewAnnotationComment ? (
+        <div className="border-border/70 border-b px-3 pt-2.5 pb-2">
+          <Textarea
+            key={annotation.id}
+            size="sm"
+            rows={2}
+            defaultValue={annotation.comment}
+            placeholder={gt("Describe the change…")}
+            aria-label={gt("Annotation comment")}
+            onBlur={(event) => saveComment(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              saveComment(event.currentTarget.value);
+              event.currentTarget.blur();
+            }}
+          />
+        </div>
+      ) : null}
       <div className="whitespace-pre-wrap wrap-break-word px-3 py-2.5 text-sm text-foreground">
         {summary}
       </div>

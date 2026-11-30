@@ -855,54 +855,59 @@ export function PreviewView({
       if (pickRequest.cancelled) return;
       // Main's WebContents.focus() cannot move the embedder's DOM focus into a guest, so key
       // presses would stay in the app; only focusing the <webview> element hands them to the page.
-      focusPreviewWebview(runtimeTabId);
-      const result = await bridge.pickElement(runtimeTabId, voice);
-      if (!result || pickRequest.cancelled) return;
-      // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
-      if (pickActiveRef.current === pickRequest) {
-        pickActiveRef.current = null;
-        setPickActive(false);
-        setAnnotationVoice(null);
+      // Attaching keeps annotation mode open for the next comment; Escape or sending ends it.
+      for (;;) {
+        focusPreviewWebview(runtimeTabId);
+        const result = await bridge.pickElement(runtimeTabId, voice);
+        if (!result || pickRequest.cancelled) return;
+        const keepAnnotating = result.submission === "attach";
+        // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
+        if (!keepAnnotating && pickActiveRef.current === pickRequest) {
+          pickActiveRef.current = null;
+          setPickActive(false);
+          setAnnotationVoice(null);
+        }
         submitted = true;
-      }
-      const { annotation: picked, submission, screenshotFailed = false } = result;
-      // Send annotations even if the optional crop fails or stalls; drop failed screenshots so prompts cannot
-      // claim an attachment.
-      const capture = capturePreviewAnnotationScreenshot(picked);
-      const cropDropped = screenshotFailed || capture.status === "failed";
-      const annotation = capture.status === "failed" ? { ...picked, screenshot: null } : picked;
-      if (capture.status === "captured") await readComposerImageBytes(capture.file);
-      addPreviewAnnotation(threadRef, annotation);
-      if (cropDropped) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt("Could not capture the picked element"),
-            description: gt("The annotation was kept without the screenshot."),
-          }),
-        );
-      }
-      const screenshotFile = capture.status === "captured" ? capture.file : null;
-      const image =
-        screenshotFile && annotation.screenshot
-          ? ({
-              type: "image",
-              id: annotation.id,
-              name: screenshotFile.name,
-              mimeType: screenshotFile.type,
-              sizeBytes: screenshotFile.size,
-              previewUrl: annotation.screenshot.dataUrl,
-              file: screenshotFile,
-            } satisfies ComposerImageAttachment)
-          : null;
-      if (image) {
-        addImage(threadRef, image);
-      }
-      if (
-        submission === "send" &&
-        readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
-      ) {
-        onSendAnnotation?.(annotation, image);
+        const { annotation: picked, submission, screenshotFailed = false } = result;
+        // Send annotations even if the optional crop fails or stalls; drop failed screenshots so prompts cannot
+        // claim an attachment.
+        const capture = capturePreviewAnnotationScreenshot(picked);
+        const cropDropped = screenshotFailed || capture.status === "failed";
+        const annotation = capture.status === "failed" ? { ...picked, screenshot: null } : picked;
+        if (capture.status === "captured") await readComposerImageBytes(capture.file);
+        addPreviewAnnotation(threadRef, annotation);
+        if (cropDropped) {
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt("Could not capture the picked element"),
+              description: gt("The annotation was kept without the screenshot."),
+            }),
+          );
+        }
+        const screenshotFile = capture.status === "captured" ? capture.file : null;
+        const image =
+          screenshotFile && annotation.screenshot
+            ? ({
+                type: "image",
+                id: annotation.id,
+                name: screenshotFile.name,
+                mimeType: screenshotFile.type,
+                sizeBytes: screenshotFile.size,
+                previewUrl: annotation.screenshot.dataUrl,
+                file: screenshotFile,
+              } satisfies ComposerImageAttachment)
+            : null;
+        if (image) {
+          addImage(threadRef, image);
+        }
+        if (
+          submission === "send" &&
+          readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
+        ) {
+          onSendAnnotation?.(annotation, image);
+        }
+        if (!keepAnnotating || pickRequest.cancelled) return;
       }
     }).then(finishPick);
   };

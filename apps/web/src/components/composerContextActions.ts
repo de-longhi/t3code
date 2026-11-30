@@ -10,6 +10,8 @@ export interface ComposerContextActions {
   openFile: (fileId: string) => void;
   openMention: (path: string) => void;
   openPullRequest: (event: MouseEvent<HTMLElement>, url: string) => void;
+  /** Absent where the draft is read-only, so annotation details stay static. */
+  updatePreviewAnnotationComment?: (annotationId: string, comment: string) => void;
 }
 
 export const ComposerContextActionsContext = createContext<ComposerContextActions>({

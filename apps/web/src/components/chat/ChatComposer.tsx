@@ -801,6 +801,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const previewFile = composerFiles.find((file) => file.id === previewFileId);
   const composerContextActions = {
     environmentId,
+    updatePreviewAnnotationComment: (annotationId: string, comment: string) => {
+      const annotation = composerPreviewAnnotations.find((entry) => entry.id === annotationId);
+      if (!annotation) return;
+      useComposerDraftStore
+        .getState()
+        .addPreviewAnnotation(composerDraftTarget, { ...annotation, comment });
+    },
     cwd: gitCwd ?? undefined,
     projectId: activeProjectId ?? undefined,
     expandImage: (imageId: string) => {
