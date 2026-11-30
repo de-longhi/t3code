@@ -1,3 +1,5 @@
+> **ATAB T3 Code** is Atab's unofficial internal build of T3 Code, not affiliated with or endorsed by T3 Tools, Inc. To install it, and for what's different, see [atab/README.md](./atab/README.md). The upstream readme follows.
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
