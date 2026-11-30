@@ -160,6 +160,17 @@ describe("theme backgrounds", () => {
     expect(t.properties.has(BACKGROUND)).toBe(false);
   });
 
+  it("shows a published image as the wallpaper until the theme changes", async () => {
+    using t = setup();
+    t.fetchBackground.mockImplementation(loaded);
+    applyThemeBackground("nightfall");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.documentElement.dataset.themeWallpaper).toBe("");
+
+    applyThemeBackground(undefined);
+    expect(document.documentElement.dataset.themeWallpaper).toBeUndefined();
+  });
+
   it.each(["theme change", "disposal"])("stops retrying after %s", async (reason) => {
     using t = setup();
     applyThemeBackground("nightfall");

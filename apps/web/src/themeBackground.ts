@@ -7,7 +7,7 @@ import { assetEnvironment } from "./state/assets";
 import { localEnvironmentIdAtom } from "./state/primaryEnvironment";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 import { environmentSession } from "./state/session";
-import { getCustomThemes } from "./themePalette";
+import { getCustomThemes, getThemeDefinition } from "./themePalette";
 
 const THEME_BACKGROUND_VARIABLE = "--theme-background-image";
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
@@ -22,6 +22,12 @@ function show(nextUrl: string | null): void {
   const root = document.documentElement;
   if (nextUrl === null) root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
   else root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
+  // A theme whose CSS places the image itself keeps that; otherwise it shows as the wallpaper.
+  const placedByCss =
+    appliedThemeId !== undefined &&
+    getThemeDefinition(appliedThemeId)?.css?.includes(THEME_BACKGROUND_VARIABLE) === true;
+  if (nextUrl === null || placedByCss) delete root.dataset.themeWallpaper;
+  else root.dataset.themeWallpaper = "";
   if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
   objectUrl = nextUrl;
 }

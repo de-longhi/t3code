@@ -358,6 +358,24 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "appearance",
   },
   {
+    id: "wallpaper",
+    title: msg("Wallpaper"),
+    to: "/settings/appearance",
+    searchTerms: [msg("background image picture photo geometric pattern")],
+  },
+  {
+    id: "wallpaper-colors",
+    title: msg("Match colors to wallpaper"),
+    to: "/settings/appearance",
+    searchTerms: [msg("wallpaper theme palette accent derive extract")],
+  },
+  {
+    id: "wallpaper-visibility",
+    title: msg("Wallpaper visibility"),
+    to: "/settings/appearance",
+    searchTerms: [msg("wallpaper background image dim strength opacity")],
+  },
+  {
     // Prefixed because the slider control already owns the `appearance-contrast` id.
     id: "setting-appearance-contrast",
     title: msg("Contrast"),

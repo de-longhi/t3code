@@ -1814,6 +1814,43 @@ body {
   background-size: var(--surface-grain-size);
 }
 
+/* Wallpaper (wallpaper.ts, or a published theme image via themeBackground.ts). The sidebar and
+   the main card each paint it fixed to the viewport, so they read as one image, under a scrim
+   of their own surface color that keeps the theme's text contrast. Static layers only: no
+   full-window overlay and no backdrop-filter, so nothing re-blends while content animates. */
+:root:is([data-wallpaper], [data-theme-wallpaper]) {
+  --wallpaper-layer: var(--wallpaper-image, var(--theme-background-image));
+  --wallpaper-scrim: calc(100% - var(--wallpaper-visibility, 25%));
+}
+:root:is([data-wallpaper], [data-theme-wallpaper]) [data-slot="sidebar-inner"] {
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--sidebar) var(--wallpaper-scrim), transparent),
+        color-mix(in srgb, var(--sidebar) var(--wallpaper-scrim), transparent)
+      )
+      fixed,
+    var(--wallpaper-layer) center / cover no-repeat fixed,
+    var(--sidebar);
+}
+:root:is([data-wallpaper], [data-theme-wallpaper]) [data-slot="sidebar-inset"] {
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--background) var(--wallpaper-scrim), transparent),
+        color-mix(in srgb, var(--background) var(--wallpaper-scrim), transparent)
+      )
+      fixed,
+    var(--wallpaper-layer) center / cover no-repeat fixed,
+    var(--background);
+}
+/* Opaque panes inside the chat would hide it. :where keeps this weaker than theme CSS. */
+:where(:root:is([data-wallpaper], [data-theme-wallpaper]) [data-slot="sidebar-inset"])
+  :is([data-chat-layout], [data-chat-header], [data-workspace-area="conversation"]) {
+  background: transparent;
+}
+html:is([data-wallpaper], [data-theme-wallpaper])[data-theme-id] [data-chat-header] {
+  background-color: transparent;
+}
+
 pre,
 code {
   font-family: var(--font-mono);
