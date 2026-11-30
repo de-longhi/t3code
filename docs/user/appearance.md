@@ -10,6 +10,13 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 - **Mobile**: Open **Settings → Appearance**. Mobile uses its own themes and text/code/terminal preferences and does not follow environment themes.
   - On Android 12+, **Material You** pulls colors from your wallpaper (configurable separately for light and dark), and **Material You Layout** controls Material You shapes and spacing independently of the theme.
 
+## Wallpaper
+
+On web and desktop, open **Settings → Appearance → Wallpaper** to show an image behind the sidebar and chat. Pick one of the built-in geometric wallpapers or choose your own image (up to 16 MB). The wallpaper is saved on this device only.
+
+- **Match colors to wallpaper** (on by default) builds a theme named **Wallpaper** from the image's main colors and switches to it. It keeps text readable and works in both light and dark mode. Turn it off, or pick **None**, to go back to the theme you had before.
+- **Wallpaper visibility** sets how much of the image shows through the theme's colors.
+
 ## Composer context
 
 Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.
@@ -80,7 +87,7 @@ Include an optional `css` string for [custom CSS](#custom-css). Write updates at
 
 ### Background image
 
-Place a JPEG, PNG, or WebP file (up to 16 MB) next to a published theme file with the same base name (e.g. `nightfall.jpg` beside `nightfall.json`), or ask an agent to set one. Reference it in the theme's CSS:
+Place a JPEG, PNG, or WebP file (up to 16 MB) next to a published theme file with the same base name (e.g. `nightfall.jpg` beside `nightfall.json`), or ask an agent to set one. It shows as the theme's wallpaper, unless you chose a [wallpaper](#wallpaper) on that device. To place it yourself, reference it in the theme's CSS:
 
 ```css
 [data-workspace-area="conversation"] {
